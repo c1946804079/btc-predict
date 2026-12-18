@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC 5分钟自动预测</title>
+<style>body{font-family:sans-serif;text-align:center;padding:24px}#r{font-size:30px;margin:16px}#t{font-size:36px;color:#e33;font-weight:bold}#h{font-size:18px;color:#555}</style>
+<h2>比特币 5分钟自动预测</h2><div id="t">等待信号...</div><div id="r">自动运行中</div><div id="h"></div>
+<p>有信号自动预测 · 仅供学习，不保证盈利</p>
+<script>
+let win=0,total=0,busy=false;
+let lastK=[];
+async function closes(){let d=await (await fetch('https://api.binance.us/api/v3/klines?symbol=BTCUSDT&interval=5m&limit=100')).json();return d.map(k=>+k[4]);}
+function draw(){let cv=document.getElementById('cv'),x=cv.getContext('2d');x.clearRect(0,0,360,200);
+let hi=Math.max(...lastK.map(k=>+k[2])),lo=Math.min(...lastK.map(k=>+k[3])),rg=hi-lo||1;
+lastK.forEach((k,i)=>{let o=+k[1],h=+k[2],l=+k[3],c=+k[4],px=8+i*8.8;
+let Y=v=>190-(v-lo)/rg*180;x.strokeStyle=x.fillStyle=c>=o?'#0c6':'#e33';
+x.beginPath();x.moveTo(px+3,Y(h));x.lineTo(px+3,Y(l));x.stroke();
+x.fillRect(px,Math.min(Y(o),Y(c)),6,Math.max(2,Math.abs(Y(o)-Y(c))));});}
+async function loop(){
+ if(busy)return;
+ try{
+  let c=await closes(),p0=c.at(-1);
+  const ema=(a,n)=>{let k=2/(n+1),e=a[0];for(let x of a)e=x*k+e*(1-k);return e};
+  let e9=ema(c,9),e21=ema(c,21),e50=ema(c,50);
+  let g=0,l=0;for(let i=c.length-14;i<c.length;i++){let d=c[i]-c[i-1];if(d>0)g+=d;else l-=d}
+  let rsi=l==0?100:100-100/(1+g/l);
+  let mom=p0/c.at(-4)-1;
+  let score=0;score+=e9>e21?2:-2;score+=e21>e50?1:-1;score+=mom>0?1:-1;
+  score+=rsi>55?1:rsi<45?-1:0; if(rsi>75)score-=2; if(rsi<25)score+=2;
+  if(Math.abs(score)<1)score=0;
+  if(score===0){document.getElementById('t').textContent='等待信号...';document.getElementById('r').innerHTML=`现价 ${p0.toFixed(2)}<br>无信号，观望`;setTimeout(loop,10000);return;}
+  busy=true;let pred=score>0?'涨':'跌';
+  document.getElementById('r').innerHTML=`起始价 ${p0.toFixed(2)}<br>信号预测：${pred} ${pred=='涨'?'📈':'📉'}`;
+  let s=300;
+  let timer=setInterval(async()=>{document.getElementById('t').textContent=`倒计时 ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;s--;
+   if(s>=0)return;clearInterval(timer);
+   try{let p1=(await closes()).at(-1),actual=p1>p0?'涨':p1<p0?'跌':'平',ok=pred===actual;total++;if(ok)win++;
+    document.getElementById('r').innerHTML=`起始 ${p0.toFixed(2)} → 结束 ${p1.toFixed(2)}<br>预测 ${pred}，实际 ${actual}<br>${ok?'✅ 猜对了':'❌ 猜错了'}`;
+    document.getElementById('h').textContent=`战绩 ${win}/${total}，胜率 ${Math.round(win/total*100)}%`;
+   }catch(e){}
+   busy=false;setTimeout(loop,3000);
+  },1000);
+ }catch(e){document.getElementById('r').textContent='加载失败，检查网络/VPN';setTimeout(loop,10000);}
+}
+loop();
+</script></html>
